@@ -8,9 +8,9 @@
     <OutputType>Library</OutputType>
     <DebugType>portable</DebugType>
     <Authors>Jarno Ruokamo</Authors>
-    <Version>2026.11.10</Version>
-    <AssemblyVersion>2026.11.10</AssemblyVersion>
-    <FileVersion>2026.11.10</FileVersion>
+    <Version>2026.11.30</Version>
+    <AssemblyVersion>2026.11.30</AssemblyVersion>
+    <FileVersion>2026.11.30</FileVersion>
     <Description>OpenRaster plugin for paint.net</Description>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

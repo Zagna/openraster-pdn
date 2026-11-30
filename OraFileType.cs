@@ -150,8 +150,10 @@ namespace OpenRasterFileType {
                 if (Modes.SVG.TryGetValue(compOp, out LayerBlendMode value)) {
                     bitmapLayer.BlendMode = value;
                 }
-                else if (Modes.SVG.TryGetValue("pdn:" + compOp.Split(':')[1], out LayerBlendMode pdnValue)) {
-                    bitmapLayer.BlendMode = pdnValue;
+                else if (compOp.Contains(':')) {
+                    if (Modes.SVG.TryGetValue("pdn:" + compOp.Split(':')[1], out LayerBlendMode pdnValue)) {
+                        bitmapLayer.BlendMode = pdnValue;
+                    }
                 }
 
                 document.Layers.Insert(layerNum, bitmapLayer);
