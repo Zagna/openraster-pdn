@@ -53,8 +53,9 @@ namespace OpenRasterFileType {
             using ZipArchive file = new(context.Input, ZipArchiveMode.Read);
             try {
                 using StreamReader reader = new(file.GetEntry("mimetype").Open());
-                if (!reader.ReadToEnd().Equals("image/openraster", StringComparison.Ordinal)) {
-                    throw new FormatException("Incorrect mimetype: " + reader.ReadToEnd());
+                string mimetype = reader.ReadToEnd();
+                if (!mimetype.Equals("image/openraster", StringComparison.Ordinal)) {
+                    throw new FormatException("Incorrect mimetype: " + mimetype);
                 }
             }
             catch (NullReferenceException) {
