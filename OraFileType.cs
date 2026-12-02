@@ -146,7 +146,7 @@ namespace OpenRasterFileType {
 
                 XmlElement parentElement = (XmlElement)layerElement.ParentNode;
                 float parentOpacity = float.Parse(GetAttribute(parentElement, "opacity", "1"), CultureInfo.InvariantCulture);
-                if (parentOpacity != 1 && parentOpacity != bitmapLayer.Opacity) bitmapLayer.Opacity = parentOpacity;
+                if (parentOpacity != 1 && parentOpacity != bitmapLayer.Opacity) bitmapLayer.Opacity = parentOpacity * bitmapLayer.Opacity;
                 bool parentVisible = GetAttribute(parentElement, "visibility", "visible") == "visible";
                 if (!parentVisible && parentVisible != bitmapLayer.Visible) bitmapLayer.Visible = parentVisible;
 
