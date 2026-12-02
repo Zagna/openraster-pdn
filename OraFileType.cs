@@ -206,14 +206,43 @@ namespace OpenRasterFileType {
                 int top = layer.Size.Height;
                 int right = 0;
                 int bottom = 0;
-                for (int y = 0; y < layer.Size.Height; y++) {
+
+                TOP: for (int y = layer.Size.Height - 1; y >= 0; y--) {
                     for (int x = 0; x < layer.Size.Width; x++) {
                         Color pixel = layerBitMap.GetPixel(x, y);
                         if (pixel.A > 0) {
-                            left = x < left ? x : left;
-                            right = x > right ? x : right;
-                            top = y < top ? y : top;
-                            bottom = y > bottom ? y : bottom;
+                            top = y;
+                            break TOP;
+                        }
+                    }
+                }
+
+                BOTTOM: for (int y = 0; y < top; y++) {
+                    for (int x = 0; x < layer.Size.Width - 1; x++) {
+                        Color pixel = layerBitMap.GetPixel(x, y);
+                        if (pixel.A > 0) {
+                            bottom = y;
+                            break BOTTOM;
+                        }
+                    }
+                }
+
+                LEFT: for (int x = layer.Size.Width - 1; x >= 0; x--) {
+                    for (int y = bottom; y < top; y++) {
+                        Color pixel = layerBitMap.GetPixel(x, y);
+                        if (pixel.A > 0) {
+                            left = x;
+                            break LEFT;
+                        }
+                    }
+                }
+
+                RIGHT: for (int x = 0; x < left; x++) {
+                    for (int y = bottom; y < top; y++) {
+                        Color pixel = layerBitMap.GetPixel(x, y);
+                        if (pixel.A > 0) {
+                            right = x;
+                            break RIGHT;
                         }
                     }
                 }
@@ -221,8 +250,8 @@ namespace OpenRasterFileType {
                 RectInt32 layerBounds = bounds;
                 points[i] = Point.Empty;
                 if (left < layer.Size.Width && top < layer.Size.Height) { // is the layer not empty
-                    layerBounds = new Rectangle(left, top, right - left + 1, bottom - top + 1); // clip it to the visible rectangle
-                    points[i] = new Point(left, top);
+                    layerBounds = new RectInt32(right, bottom, left - right + 1, top - bottom + 1); // clip it to the visible rectangle
+                    points[i] = new Point(right, bottom);
                 }
 
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
