@@ -202,7 +202,8 @@ namespace OpenRasterFileType {
             
             Point[] points = new Point[context.Document.Layers.Count];
             foreach ((IReadOnlyFileTypeLayer layer, int i) in context.Document.Layers.Select((value, i) => (value, i))) {
-                Bitmap layerBitMap = layer.GetBitmap().ToGdipBitmap();
+                using IBitmapSource layerBitmap = layer.GetBitmap();
+                using Bitmap layerGdiBitMap = layerBitmap.ToGdipBitmap();
 
                 int left = layer.Size.Width;
                 int top = layer.Size.Height;
@@ -211,7 +212,7 @@ namespace OpenRasterFileType {
 
                 TOP: for (int y = layer.Size.Height - 1; y >= 0; y--) {
                     for (int x = 0; x < layer.Size.Width; x++) {
-                        Color pixel = layerBitMap.GetPixel(x, y);
+                        Color pixel = layerGdiBitMap.GetPixel(x, y);
                         if (pixel.A > 0) {
                             top = y;
                             break TOP;
@@ -221,7 +222,7 @@ namespace OpenRasterFileType {
 
                 BOTTOM: for (int y = 0; y < top; y++) {
                     for (int x = 0; x < layer.Size.Width - 1; x++) {
-                        Color pixel = layerBitMap.GetPixel(x, y);
+                        Color pixel = layerGdiBitMap.GetPixel(x, y);
                         if (pixel.A > 0) {
                             bottom = y;
                             break BOTTOM;
@@ -231,7 +232,7 @@ namespace OpenRasterFileType {
 
                 LEFT: for (int x = layer.Size.Width - 1; x >= 0; x--) {
                     for (int y = bottom; y < top; y++) {
-                        Color pixel = layerBitMap.GetPixel(x, y);
+                        Color pixel = layerGdiBitMap.GetPixel(x, y);
                         if (pixel.A > 0) {
                             left = x;
                             break LEFT;
@@ -241,7 +242,7 @@ namespace OpenRasterFileType {
 
                 RIGHT: for (int x = 0; x < left; x++) {
                     for (int y = bottom; y < top; y++) {
-                        Color pixel = layerBitMap.GetPixel(x, y);
+                        Color pixel = layerGdiBitMap.GetPixel(x, y);
                         if (pixel.A > 0) {
                             right = x;
                             break RIGHT;
@@ -249,16 +250,18 @@ namespace OpenRasterFileType {
                     }
                 }
 
-                RectInt32 layerBounds = bounds;
+                using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
+
                 points[i] = Point.Empty;
                 if (left < layer.Size.Width && top < layer.Size.Height) { // is the layer not empty
-                    layerBounds = new RectInt32(right, bottom, left - right + 1, top - bottom + 1); // clip it to the visible rectangle
+                    RectInt32 layerBounds = new(right, bottom, left - right + 1, top - bottom + 1); // clip it to the visible rectangle
                     points[i] = new Point(right, bottom);
+                    using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layerBitmap, layerBounds);
+                    WritePNG(pngStream, clipped);
                 }
-
-                using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
-                using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layer.GetBitmap(), layerBounds);
-                WritePNG(pngStream, clipped);
+                else {
+                    WritePNG(pngStream, layerBitmap);
+                }
             }
 
             using Stream stackStream = archive.CreateEntry("stack.xml").Open();
