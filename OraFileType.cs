@@ -190,14 +190,16 @@ namespace OpenRasterFileType {
 
             using ZipArchive archive = new(context.Output, ZipArchiveMode.Update, true);
             using IFileTypeCompositeBitmap<ColorBgra32> compositeBitmap = context.Document.GetCompositeBitmap<ColorBgra32>();
+            IImagingFactory imagingFactory = Services.GetService<IImagingFactory>();
 
             RectInt32 bounds = compositeBitmap.Bounds();
             using Stream mergeStream = archive.CreateEntry("mergedimage.png").Open();
-            compositeBitmap.ToGdipBitmap().Save(mergeStream, ImageFormat.Png);
+            WritePNG(mergeStream, compositeBitmap);
 
             using Stream thumbStream = archive.CreateEntry("Thumbnails/thumbnail.png").Open();
-            new Bitmap(compositeBitmap.ToGdipBitmap(), GetThumbDimensions(context.Document.Size.Width, context.Document.Size.Height)).Save(thumbStream, ImageFormat.Png);
-
+            using IBitmapSource thumb = imagingFactory.CreateBitmapScaler(compositeBitmap, GetThumbDimensions(context.Document.Size.Width, context.Document.Size.Height), BitmapInterpolationMode2.HighQualityCubic);
+            WritePNG(thumbStream, thumb);
+            
             Point[] points = new Point[context.Document.Layers.Count];
             foreach ((IReadOnlyFileTypeLayer layer, int i) in context.Document.Layers.Select((value, i) => (value, i))) {
                 Bitmap layerBitMap = layer.GetBitmap().ToGdipBitmap();
@@ -255,11 +257,22 @@ namespace OpenRasterFileType {
                 }
 
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
-                layerBitMap.Clone(layerBounds, layerBitMap.PixelFormat).Save(pngStream, ImageFormat.Png);
+                using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layerBitMap, layerBounds);
+                WritePNG(pngStream, clipped);
             }
 
             using Stream stackStream = archive.CreateEntry("stack.xml").Open();
             GetLayerXmlData(stackStream, context.Document, points);
+        }
+
+        private void WritePNG(Stream stream, IBitmapSource bitmap) {
+            IImagingFactory imagingFactory = Services.GetService<IImagingFactory>();
+            using IBitmapEncoder encoder = imagingFactory.CreateEncoder(stream, containerFormat:ContainerFormats.Png);
+            using IBitmapFrameEncode frame = encoder.CreateNewFrame();
+            frame.SetSize(bitmap.Size);
+            frame.WriteSource(bitmap);
+            frame.Commit();
+            encoder.Commit();
         }
 
         private static void GetLayerXmlData(Stream stackStream, IReadOnlyFileTypeDocument doc, Point[] points) {
