@@ -257,7 +257,7 @@ namespace OpenRasterFileType {
                 }
 
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
-                using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layerBitMap, layerBounds);
+                using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layer.GetBitmap(), layerBounds);
                 WritePNG(pngStream, clipped);
             }
 
