@@ -64,7 +64,8 @@ namespace OpenRasterFileType {
             
             XmlDocument stackXml = new();
             try {
-                stackXml.Load(file.GetEntry("stack.xml").Open());
+                using Stream stackFile = file.GetEntry("stack.xml").Open();
+                stackXml.Load(stackFile);
             }
             catch (NullReferenceException) {
                 throw new FormatException("No 'stack.xml' found in OpenRaster file");
@@ -111,7 +112,8 @@ namespace OpenRasterFileType {
                     throw new FormatException("Missing src attribute");
                 }
                 try {
-                    file.GetEntry(layerElement.GetAttribute("src")).Open().CopyTo(layerStream); 
+                    using Stream layerFile = file.GetEntry(layerElement.GetAttribute("src")).Open();
+                    layerFile.CopyTo(layerStream); 
                 }
                 catch (IOException) {
                     throw new FormatException("Missing layer file");
@@ -119,7 +121,7 @@ namespace OpenRasterFileType {
 
                 using IBitmapDecoder decoder = imagingFactory.CreateDecoder(layerStream);
                 using IFileTypeBitmapLayer bitmapLayer = document.CreateBitmapLayer();
-                IBitmapSource decoded = imagingFactory.CreateFormatConvertedBitmap(decoder.Frames[0], bitmapLayer.PixelFormat);
+                using IBitmapSource decoded = imagingFactory.CreateFormatConvertedBitmap(decoder.Frames[0], bitmapLayer.PixelFormat);
 
                 SizeInt32 newSize = decoded.Size;
                 if (offset.X + decoded.Size.Width > bitmapLayer.Size.Width) {
@@ -130,10 +132,12 @@ namespace OpenRasterFileType {
                 }
 
                 if (decoded.Size != newSize) {
-                    decoded = imagingFactory.CreateBitmapClipper(decoded, new(Point2Int32.Zero, newSize));
+                    using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(decoded, new(Point2Int32.Zero, newSize));
+                    bitmapLayer.GetBitmap().WriteSource(offset, clipped);
                 }
-
-                bitmapLayer.GetBitmap().WriteSource(offset, decoded);
+                else {
+                    bitmapLayer.GetBitmap().WriteSource(decoded);
+                }
 
                 int layerNum = layerElements.Count - 1 - i;
                 bitmapLayer.Name = GetAttribute(layerElement, "name", $"Layer {layerNum}");
@@ -230,7 +234,7 @@ namespace OpenRasterFileType {
         }
 
         private static void GetLayerXmlData(Stream stackStream, IReadOnlyFileTypeDocument doc, Point[] points) {
-            XmlWriter writer = XmlWriter.Create(stackStream, new XmlWriterSettings() {
+            using XmlWriter writer = XmlWriter.Create(stackStream, new XmlWriterSettings() {
                 Indent = true,
                 OmitXmlDeclaration = false,
                 ConformanceLevel = ConformanceLevel.Document,
