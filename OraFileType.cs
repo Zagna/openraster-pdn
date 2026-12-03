@@ -123,20 +123,16 @@ namespace OpenRasterFileType {
                 using IFileTypeBitmapLayer bitmapLayer = document.CreateBitmapLayer();
                 using IBitmapSource decoded = imagingFactory.CreateFormatConvertedBitmap(decoder.Frames[0], bitmapLayer.PixelFormat);
 
-                SizeInt32 newSize = decoded.Size;
-                if (offset.X + decoded.Size.Width > bitmapLayer.Size.Width) {
-                    newSize.Width = bitmapLayer.Size.Width - offset.X;
-                }
-                if (offset.Y + decoded.Size.Height > bitmapLayer.Size.Height) {
-                    newSize.Height = bitmapLayer.Size.Height - offset.Y;
-                }
+                RectInt32 canvasRect = new(Point2Int32.Zero, bitmapLayer.Size);
+                RectInt32 layerRect = new(offset, decoded.Size);
+                RectInt32 intersect = RectInt32.Intersect(canvasRect, layerRect);
 
-                if (decoded.Size != newSize) {
-                    using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(decoded, new(Point2Int32.Zero, newSize));
-                    bitmapLayer.GetBitmap().WriteSource(offset, clipped);
-                }
-                else {
-                    bitmapLayer.GetBitmap().WriteSource(decoded);
+                if (!intersect.IsEmpty) {
+                    RectInt32 srcRect = new(intersect.X - offset.X, intersect.Y - offset.Y, intersect.Width, intersect.Height);
+                    using IBitmapSource clipped = srcRect.Size == decoded.Size
+                        ? decoded
+                        : imagingFactory.CreateBitmapClipper(decoded, srcRect);
+                    bitmapLayer.GetBitmap().WriteSource(intersect.Location, clipped);
                 }
 
                 int layerNum = layerElements.Count - 1 - i;
@@ -146,7 +142,7 @@ namespace OpenRasterFileType {
 
                 XmlElement parentElement = (XmlElement)layerElement.ParentNode;
                 float parentOpacity = float.Parse(GetAttribute(parentElement, "opacity", "1"), CultureInfo.InvariantCulture);
-                if (parentOpacity != 1 && parentOpacity != bitmapLayer.Opacity) bitmapLayer.Opacity = parentOpacity * bitmapLayer.Opacity;
+                if (parentOpacity != 1) bitmapLayer.Opacity *= parentOpacity;
                 bool parentVisible = GetAttribute(parentElement, "visibility", "visible") == "visible";
                 if (!parentVisible && parentVisible != bitmapLayer.Visible) bitmapLayer.Visible = parentVisible;
 
