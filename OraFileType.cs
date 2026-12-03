@@ -152,13 +152,15 @@ namespace OpenRasterFileType {
 
                 string compOp = GetAttribute(layerElement, "composite-op", "svg:src-over");
 
+                if (compOp.Contains(':') && !compOp.StartsWith("svg:")) {
+                    string[] split = compOp.Split(':');
+                    if (split.Length == 2) {
+                        compOp = "pdn:" + split[1];
+                    }
+                }
+
                 if (Modes.SVG.TryGetValue(compOp, out LayerBlendMode value)) {
                     bitmapLayer.BlendMode = value;
-                }
-                else if (compOp.Contains(':')) {
-                    if (Modes.SVG.TryGetValue("pdn:" + compOp.Split(':')[1], out LayerBlendMode pdnValue)) {
-                        bitmapLayer.BlendMode = pdnValue;
-                    }
                 }
 
                 document.Layers.Insert(layerNum, bitmapLayer);
