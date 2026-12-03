@@ -5,12 +5,11 @@
     <OutputType>Library</OutputType>
     <RootNamespace>OpenRasterFileType</RootNamespace>
     <AssemblyName>OpenRasterFileType</AssemblyName>
-    <OutputType>Library</OutputType>
     <DebugType>portable</DebugType>
     <Authors>Jarno Ruokamo</Authors>
-    <Version>2026.11.30</Version>
-    <AssemblyVersion>2026.11.30</AssemblyVersion>
-    <FileVersion>2026.11.30</FileVersion>
+    <Version>2026.12.03</Version>
+    <AssemblyVersion>2026.12.03</AssemblyVersion>
+    <FileVersion>2026.12.03</FileVersion>
     <Description>OpenRaster plugin for paint.net</Description>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
