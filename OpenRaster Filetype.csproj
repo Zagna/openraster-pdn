@@ -12,6 +12,7 @@
     <FileVersion>2026.12.03</FileVersion>
     <Description>OpenRaster plugin for paint.net</Description>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Paint.NET.Plugin.SDK" Version="5.2.0" />

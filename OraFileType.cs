@@ -1,12 +1,10 @@
 ﻿using PaintDotNet;
-using PaintDotNet.Drawing;
 using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
 using PaintDotNet.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -115,7 +113,7 @@ namespace OpenRasterFileType {
                     using Stream layerFile = file.GetEntry(layerElement.GetAttribute("src")).Open();
                     layerFile.CopyTo(layerStream); 
                 }
-                catch (IOException) {
+                catch (Exception) {
                     throw new FormatException("Missing layer file");
                 }
 
@@ -199,61 +197,15 @@ namespace OpenRasterFileType {
             WritePNG(thumbStream, thumb);
             
             Point[] points = new Point[context.Document.Layers.Count];
-            foreach ((IReadOnlyFileTypeLayer layer, int i) in context.Document.Layers.Select((value, i) => (value, i))) {
-                using IBitmapSource layerBitmap = layer.GetBitmap();
-                using Bitmap layerGdiBitMap = layerBitmap.ToGdipBitmap();
-
-                int left = layer.Size.Width;
-                int top = layer.Size.Height;
-                int right = 0;
-                int bottom = 0;
-
-                TOP: for (int y = layer.Size.Height - 1; y >= 0; y--) {
-                    for (int x = 0; x < layer.Size.Width; x++) {
-                        Color pixel = layerGdiBitMap.GetPixel(x, y);
-                        if (pixel.A > 0) {
-                            top = y;
-                            break TOP;
-                        }
-                    }
-                }
-
-                BOTTOM: for (int y = 0; y < top; y++) {
-                    for (int x = 0; x < layer.Size.Width - 1; x++) {
-                        Color pixel = layerGdiBitMap.GetPixel(x, y);
-                        if (pixel.A > 0) {
-                            bottom = y;
-                            break BOTTOM;
-                        }
-                    }
-                }
-
-                LEFT: for (int x = layer.Size.Width - 1; x >= 0; x--) {
-                    for (int y = bottom; y < top; y++) {
-                        Color pixel = layerGdiBitMap.GetPixel(x, y);
-                        if (pixel.A > 0) {
-                            left = x;
-                            break LEFT;
-                        }
-                    }
-                }
-
-                RIGHT: for (int x = 0; x < left; x++) {
-                    for (int y = bottom; y < top; y++) {
-                        Color pixel = layerGdiBitMap.GetPixel(x, y);
-                        if (pixel.A > 0) {
-                            right = x;
-                            break RIGHT;
-                        }
-                    }
-                }
-
+            for (int i = context.Document.Layers.Count - 1; i >= 0; i--) {
+                using IReadOnlyFileTypeLayer layer = context.Document.Layers[i];
+                using IFileTypeBitmapSource layerBitmap = layer.GetBitmap();
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
 
                 points[i] = Point.Empty;
-                if (left < layer.Size.Width && top < layer.Size.Height) { // is the layer not empty
-                    RectInt32 layerBounds = new(right, bottom, left - right + 1, top - bottom + 1); // clip it to the visible rectangle
-                    points[i] = new Point(right, bottom);
+                RectInt32 layerBounds = GetBounds(layerBitmap, context.Document.PixelFormat);
+                if (layerBounds != bounds) {
+                    points[i] = new Point(layerBounds.X, layerBounds.Y);
                     using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layerBitmap, layerBounds);
                     WritePNG(pngStream, clipped);
                 }
@@ -264,6 +216,55 @@ namespace OpenRasterFileType {
 
             using Stream stackStream = archive.CreateEntry("stack.xml").Open();
             GetLayerXmlData(stackStream, context.Document, points);
+        }
+
+        private static unsafe RectInt32 GetBounds(IFileTypeBitmapSource bitmap, PixelFormat format) {
+            int top = 0, right = bitmap.Size.Width, bottom = 0, left = 0;
+
+            using IFileTypeBitmapLock layerLock = bitmap.Lock();
+
+            IPixelFormatInfo formatInfo = format.GetInfo();
+            if ((formatInfo.BitsPerPixel % 8) != 0) {
+                throw new FormatException("Only pixel formats that are comprised of whole bytes are supported");
+            }
+
+            int bytesPerPixel = formatInfo.BitsPerPixel / 8;
+            int bytesPerRow = checked(bytesPerPixel * bitmap.Size.Width);
+
+            top: for (int y = bitmap.Size.Height - 1; y >= 0; y--) {
+                byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
+                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
+                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                    if (rowSpan[x].A > 0) {
+                        top = y;
+                        break top;
+                    }
+                }
+            }
+
+            bottom: for (int y = 0; y <= top; y++) {
+                byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
+                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
+                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                    if (rowSpan[x].A > 0) {
+                        bottom = y;
+                        break bottom;
+                    }
+                }
+            }
+
+            for (int y = bottom; y <= top; y++) {
+                byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
+                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
+                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                    if (rowSpan[x].A > 0) {
+                        left = x > left ? x : left;
+                        right = x < right ? x : right;
+                    }
+                }
+            }
+
+            return new RectInt32(right, bottom, left - right, top - bottom);
         }
 
         private void WritePNG(Stream stream, IBitmapSource bitmap) {
