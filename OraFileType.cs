@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Xml;
 
 namespace OpenRasterFileType {
@@ -127,9 +128,7 @@ namespace OpenRasterFileType {
 
                 if (!intersect.IsEmpty) {
                     RectInt32 srcRect = new(intersect.X - offset.X, intersect.Y - offset.Y, intersect.Width, intersect.Height);
-                    using IBitmapSource clipped = srcRect.Size == decoded.Size
-                        ? decoded
-                        : imagingFactory.CreateBitmapClipper(decoded, srcRect);
+                    using IBitmapSource clipped = srcRect.Size == decoded.Size ? decoded : imagingFactory.CreateBitmapClipper(decoded, srcRect);
                     bitmapLayer.GetBitmap().WriteSource(intersect.Location, clipped);
                 }
 
@@ -173,28 +172,27 @@ namespace OpenRasterFileType {
 
         private const int thumbMaxSize = 256;
 
-        /// <summary>
-        /// Base64 representation of a .zip file containing an uncompressed file called "mimetype" with the content "image/openraster"
-        /// </summary>
-        private readonly string mimeTypeZip = "UEsDBBQAAAAAAAAAIQDHmvCMEAAAABAAAAAIAAAAbWltZXR5cGVpbWFnZS9vcGVucmFzdGVyUEsBAhQDFAAAAAAAAAAhAMea8IwQAAAAEAAAAAgAAAAAAAAAAAAAAKSBAAAAAG1pbWV0eXBlUEsFBgAAAAABAAEANgAAADYAAAAAAA==";
-
         protected override void OnSave(IFileTypeSaveContext context) {
             ArgumentNullException.ThrowIfNull(context.Document);
             ArgumentNullException.ThrowIfNull(context.Output);
 
-            context.Output.Write(Convert.FromBase64String(mimeTypeZip));
-
-            using ZipArchive archive = new(context.Output, ZipArchiveMode.Update, true);
+            using ZipArchive archive = new(context.Output, ZipArchiveMode.Create, true);
             using IFileTypeCompositeBitmap<ColorBgra32> compositeBitmap = context.Document.GetCompositeBitmap<ColorBgra32>();
             IImagingFactory imagingFactory = Services.GetService<IImagingFactory>();
 
-            RectInt32 bounds = compositeBitmap.Bounds();
-            using Stream mergeStream = archive.CreateEntry("mergedimage.png").Open();
-            WritePNG(mergeStream, compositeBitmap);
+            using (Stream mimeStream = archive.CreateEntry("mimetype", CompressionLevel.NoCompression).Open()) {
+                mimeStream.Write(Encoding.ASCII.GetBytes("image/openraster"));
+            }
 
-            using Stream thumbStream = archive.CreateEntry("Thumbnails/thumbnail.png").Open();
-            using IBitmapSource thumb = imagingFactory.CreateBitmapScaler(compositeBitmap, GetThumbDimensions(context.Document.Size.Width, context.Document.Size.Height), BitmapInterpolationMode2.HighQualityCubic);
-            WritePNG(thumbStream, thumb);
+            RectInt32 bounds = compositeBitmap.Bounds();
+            using (Stream mergeStream = archive.CreateEntry("mergedimage.png").Open()) {
+                WritePNG(mergeStream, compositeBitmap);
+            }
+
+            using (Stream thumbStream = archive.CreateEntry("Thumbnails/thumbnail.png").Open()) {
+                using IBitmapSource thumb = imagingFactory.CreateBitmapScaler(compositeBitmap, GetThumbDimensions(context.Document.Size.Width, context.Document.Size.Height), BitmapInterpolationMode2.HighQualityCubic);
+                WritePNG(thumbStream, thumb);
+            }
             
             Point[] points = new Point[context.Document.Layers.Count];
             for (int i = context.Document.Layers.Count - 1; i >= 0; i--) {
