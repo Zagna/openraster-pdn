@@ -232,7 +232,7 @@ namespace OpenRasterFileType {
             top: for (int y = bitmap.Size.Height - 1; y >= 0; y--) {
                 byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
                 Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                for (int x = 0; x < bitmap.Size.Width; ++x) {
                     if (rowSpan[x].A > 0) {
                         top = y;
                         break top;
@@ -243,7 +243,7 @@ namespace OpenRasterFileType {
             bottom: for (int y = 0; y <= top; y++) {
                 byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
                 Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                for (int x = 0; x < bitmap.Size.Width; ++x) {
                     if (rowSpan[x].A > 0) {
                         bottom = y;
                         break bottom;
@@ -254,7 +254,7 @@ namespace OpenRasterFileType {
             for (int y = bottom; y <= top; y++) {
                 byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
                 Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < rowSpan.Length / bytesPerPixel; ++x) {
+                for (int x = 0; x < bitmap.Size.Width; ++x) {
                     if (rowSpan[x].A > 0) {
                         left = x > left ? x : left;
                         right = x < right ? x : right;
