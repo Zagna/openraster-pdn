@@ -1,4 +1,5 @@
 ﻿using PaintDotNet;
+using PaintDotNet.ComponentModel;
 using PaintDotNet.FileTypes;
 using PaintDotNet.Imaging;
 using PaintDotNet.Rendering;
@@ -57,7 +58,7 @@ namespace OpenRasterFileType {
                     throw new FormatException("Incorrect mimetype: " + mimetype);
                 }
             }
-            catch (NullReferenceException) {
+            catch (Exception) {
                 throw new FormatException("No mimetype found in OpenRaster file");
             }
             
@@ -176,6 +177,8 @@ namespace OpenRasterFileType {
             ArgumentNullException.ThrowIfNull(context.Document);
             ArgumentNullException.ThrowIfNull(context.Output);
 
+            IReadOnlyFileTypeDocument<ColorBgra32> docBgra32 = context.Document.CreateRef<IReadOnlyFileTypeDocument<ColorBgra32>>();
+
             using ZipArchive archive = new(context.Output, ZipArchiveMode.Create, true);
             using IFileTypeCompositeBitmap<ColorBgra32> compositeBitmap = context.Document.GetCompositeBitmap<ColorBgra32>();
             IImagingFactory imagingFactory = Services.GetService<IImagingFactory>();
@@ -194,14 +197,14 @@ namespace OpenRasterFileType {
                 WritePNG(thumbStream, thumb);
             }
             
-            Point[] points = new Point[context.Document.Layers.Count];
-            for (int i = context.Document.Layers.Count - 1; i >= 0; i--) {
-                using IReadOnlyFileTypeLayer layer = context.Document.Layers[i];
+            Point[] points = new Point[docBgra32.Layers.Count];
+            for (int i = docBgra32.Layers.Count - 1; i >= 0; i--) {
+                using IReadOnlyFileTypeLayer layer = docBgra32.Layers[i];
                 using IFileTypeBitmapSource layerBitmap = layer.GetBitmap();
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
 
                 points[i] = Point.Empty;
-                RectInt32 layerBounds = GetBounds(layerBitmap, context.Document.PixelFormat);
+                RectInt32 layerBounds = GetBounds(layerBitmap);
                 if (layerBounds != bounds) {
                     points[i] = new Point(layerBounds.X, layerBounds.Y);
                     using IBitmapSource clipped = imagingFactory.CreateBitmapClipper(layerBitmap, layerBounds);
@@ -213,56 +216,28 @@ namespace OpenRasterFileType {
             }
 
             using Stream stackStream = archive.CreateEntry("stack.xml").Open();
-            GetLayerXmlData(stackStream, context.Document, points);
+            GetLayerXmlData(stackStream, docBgra32, points);
         }
 
-        private static unsafe RectInt32 GetBounds(IFileTypeBitmapSource bitmap, PixelFormat format) {
-            int top = 0, right = bitmap.Size.Width, bottom = 0, left = 0;
+        private static unsafe RectInt32 GetBounds(IFileTypeBitmapSource bitmap) {
+            int top = 0, right = bitmap.Size.Width, bottom = bitmap.Size.Height, left = 0, bytesPerRow = 4;
 
             using IFileTypeBitmapLock layerLock = bitmap.Lock();
 
-            IPixelFormatInfo formatInfo = format.GetInfo();
-            if ((formatInfo.BitsPerPixel % 8) != 0) {
-                throw new FormatException("Only pixel formats that are comprised of whole bytes are supported");
-            }
-
-            int bytesPerPixel = formatInfo.BitsPerPixel / 8;
-            int bytesPerRow = checked(bytesPerPixel * bitmap.Size.Width);
-
-            top: for (int y = bitmap.Size.Height - 1; y >= 0; y--) {
+            for (int y = 0; y < bitmap.Size.Height; y++) {
                 byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
                 Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < bitmap.Size.Width; ++x) {
+                for (int x = 0; x < bitmap.Size.Width; x++) {
                     if (rowSpan[x].A > 0) {
-                        top = y;
-                        break top;
-                    }
-                }
-            }
-
-            bottom: for (int y = 0; y <= top; y++) {
-                byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
-                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < bitmap.Size.Width; ++x) {
-                    if (rowSpan[x].A > 0) {
-                        bottom = y;
-                        break bottom;
-                    }
-                }
-            }
-
-            for (int y = bottom; y <= top; y++) {
-                byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
-                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
-                for (int x = 0; x < bitmap.Size.Width; ++x) {
-                    if (rowSpan[x].A > 0) {
-                        left = x > left ? x : left;
+                        top = y > top ? y : top;
                         right = x < right ? x : right;
+                        bottom = y < bottom ? y : bottom;
+                        left = x > left ? x : left;
                     }
                 }
             }
 
-            return new RectInt32(right, bottom, left - right, top - bottom);
+            return new RectInt32(right, bottom, left - right + 1, top - bottom + 1);
         }
 
         private void WritePNG(Stream stream, IBitmapSource bitmap) {
