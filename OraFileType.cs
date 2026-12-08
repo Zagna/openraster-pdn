@@ -199,8 +199,7 @@ namespace OpenRasterFileType {
             
             Point[] points = new Point[docBgra32.Layers.Count];
             for (int i = docBgra32.Layers.Count - 1; i >= 0; i--) {
-                using IReadOnlyFileTypeLayer layer = docBgra32.Layers[i];
-                using IFileTypeBitmapSource layerBitmap = layer.GetBitmap();
+                using IFileTypeBitmapSource layerBitmap = docBgra32.Layers[i].GetBitmap();
                 using Stream pngStream = archive.CreateEntry("data/layer" + i.ToString(CultureInfo.InvariantCulture) + ".png").Open();
 
                 points[i] = Point.Empty;
