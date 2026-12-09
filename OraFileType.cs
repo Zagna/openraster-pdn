@@ -58,7 +58,7 @@ namespace OpenRasterFileType {
                     throw new FormatException("Incorrect mimetype: " + mimetype);
                 }
             }
-            catch (Exception) {
+            catch (NullReferenceException) {
                 throw new FormatException("No mimetype found in OpenRaster file");
             }
             
@@ -177,7 +177,7 @@ namespace OpenRasterFileType {
             ArgumentNullException.ThrowIfNull(context.Document);
             ArgumentNullException.ThrowIfNull(context.Output);
 
-            IReadOnlyFileTypeDocument<ColorBgra32> docBgra32 = context.Document.CreateRef<IReadOnlyFileTypeDocument<ColorBgra32>>();
+            using IReadOnlyFileTypeDocument<ColorBgra32> docBgra32 = context.Document.CreateRef<IReadOnlyFileTypeDocument<ColorBgra32>>();
 
             using ZipArchive archive = new(context.Output, ZipArchiveMode.Create, true);
             using IFileTypeCompositeBitmap<ColorBgra32> compositeBitmap = context.Document.GetCompositeBitmap<ColorBgra32>();
@@ -219,24 +219,24 @@ namespace OpenRasterFileType {
         }
 
         private static unsafe RectInt32 GetBounds(IFileTypeBitmapSource bitmap) {
-            int top = 0, right = bitmap.Size.Width, bottom = bitmap.Size.Height, left = 0, bytesPerRow = 4;
+            int maxY = 0, minX = bitmap.Size.Width - 1, minY = bitmap.Size.Height - 1, maxX = 0;
 
             using IFileTypeBitmapLock layerLock = bitmap.Lock();
 
             for (int y = 0; y < bitmap.Size.Height; y++) {
                 byte* pRow = (byte*)BitmapUtil.GetRowPointer(layerLock.Buffer, layerLock.BufferStride, y);
-                Span<ColorBgra32> rowSpan = new(pRow, bytesPerRow);
+                Span<ColorBgra32> rowSpan = new(pRow, bitmap.Size.Width);
                 for (int x = 0; x < bitmap.Size.Width; x++) {
                     if (rowSpan[x].A > 0) {
-                        top = y > top ? y : top;
-                        right = x < right ? x : right;
-                        bottom = y < bottom ? y : bottom;
-                        left = x > left ? x : left;
+                        minY = y < minY ? y : minY;
+                        maxY = y > maxY ? y : maxY;
+                        minX = x < minX ? x : minX;
+                        maxX = x > maxX ? x : maxX;
                     }
                 }
             }
-
-            return new RectInt32(right, bottom, left - right + 1, top - bottom + 1);
+            
+            return new RectInt32(minX, minY, int.Max(1, maxX - minX + 1), int.Max(1, maxY - minY + 1));
         }
 
         private void WritePNG(Stream stream, IBitmapSource bitmap) {
