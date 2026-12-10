@@ -5,8 +5,9 @@ name: .NET Build & Release
 
 on:
   workflow_dispatch:
-    body:
-      type: string
+    inputs:
+      body:
+        type: string
 
 jobs:
   build:
