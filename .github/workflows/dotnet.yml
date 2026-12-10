@@ -8,6 +8,7 @@ on:
     inputs:
       body:
         type: string
+        description: 'Release message'
 
 jobs:
   build:
