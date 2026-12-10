@@ -5,6 +5,8 @@ name: .NET Build & Release
 
 on:
   workflow_dispatch:
+    body:
+      type: string
 
 jobs:
   build:
@@ -44,5 +46,6 @@ jobs:
     - name: Release
       uses: softprops/action-gh-release@v3
       with:
+        body: ${{ inputs.body }}
         tag_name: ${{ steps.getxml.outputs.info }}-${{ steps.set-short-sha.outputs.result }}
         files: /home/runner/work/openraster-pdn/openraster-pdn/bin/Release/net11.0-windows/OpenRasterFileType.dll
